@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from backend.app.main import app
 from backend.app.pulsex.api.routes_pulsex import DEFAULT_CHART_PATH, get_chart_payload
 from backend.app.pulsex.snapshots.chart_composer import CHART_SCHEMA_VERSION
+from backend.app.pulsex.snapshots.chart_markers import DEFAULT_CHART_MARKER_HISTORY_MAX
 from backend.app.pulsex.services.pulsex_replay_service import PulseXReplayService
 
 TEST_TMP_DIR = Path("logs/test_tmp")
@@ -119,3 +120,6 @@ def test_chart_route_available_after_replay_writes_chart() -> None:
     assert len(payload["data"]["overlays"]) == 3
     assert {o["series_id"] for o in payload["data"]["overlays"]} == {"vwap", "ema_20", "ema_50"}
     assert isinstance(payload["data"]["markers"], list)
+    assert len(payload["data"]["markers"]) <= DEFAULT_CHART_MARKER_HISTORY_MAX
+    assert "structure" in payload["data"]
+    assert payload["data"]["structure"]["schema"] == "pulsex.structure.v3"

@@ -2,7 +2,7 @@
 
 ## Chart schema
 
-- **`CHART_SCHEMA_VERSION`** is **`2026.3`** (markers on the latest bar).
+- **`CHART_SCHEMA_VERSION`** was **`2026.3`** (single marker on the latest bar). **M8** steps the chart schema to **`2026.4`** with bounded **`markers[]`** history — see `docs/pulsex_m8_chart_marker_history.md`.
 
 ## Marker object (`markers[]`)
 
@@ -17,13 +17,13 @@
 | `reason` | `DecisionResult.reason`. |
 | `evidence` | `[]` reserved (M7). |
 
-**NO_TRADE** → `markers: []`. At most **one** marker per chart write (no historical stack).
+**NO_TRADE** → no marker appended for that step. **M7** behavior for **`compose_chart_payload(..., decision_result=...)`** without an explicit **`markers`** argument: at most **one** marker (latest bar). **M8** persistence via **`PulseXSnapshotService`** passes an explicit accumulated **`markers`** list.
 
 ## Backend
 
 - **`chart_markers.build_decision_chart_markers(candles, decision_result)`** — pure.
 - **`compose_chart_payload(..., decision_result=...)`** fills `markers` when `markers` argument is not overridden.
-- **`PulseXSnapshotService.write_latest`** passes **`decision_result`** into **`compose_chart_payload`**.
+- **`PulseXSnapshotService.write_latest`** merges per-step markers into rolling history and passes **`markers=`** into **`compose_chart_payload`** (M8); **`decision_result`** remains available for other fields if needed.
 
 ## Frontend
 
@@ -36,4 +36,4 @@
 
 ## Next
 
-- **NP-M8-001:** marker history / multiple markers per session (if product requires), or live Kite tick path feeding the same composer.
+- Implemented as **NP-M8-001** — `docs/pulsex_m8_chart_marker_history.md`.

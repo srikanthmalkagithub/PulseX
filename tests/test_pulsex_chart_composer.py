@@ -7,7 +7,9 @@ from datetime import datetime, timezone
 from backend.app.pulsex.data.candle_model import Candle
 from backend.app.pulsex.decision.decision_model import DecisionResult
 from backend.app.pulsex.decision.decision_types import DecisionType
+from backend.app.pulsex.intelligence.structure.swing_structure import STRUCTURE_BLOCK_SCHEMA
 from backend.app.pulsex.snapshots.chart_composer import CHART_SCHEMA_VERSION, compose_chart_payload
+from backend.app.pulsex.snapshots.chart_markers import DEFAULT_CHART_MARKER_HISTORY_MAX
 
 
 def _candle(ts: str, close: float) -> Candle:
@@ -45,6 +47,8 @@ def test_compose_chart_payload_shape_and_candles() -> None:
     assert len(payload["overlays"]) == 3
     assert {o["series_id"] for o in payload["overlays"]} == {"vwap", "ema_20", "ema_50"}
     assert payload["markers"] == []
+    assert payload["structure"]["schema"] == STRUCTURE_BLOCK_SCHEMA
+    assert isinstance(payload["structure"]["observations"], list)
     assert payload["provenance"]["unit"] is True
     assert payload["provenance"]["candle_count"] == 2
     assert len(payload["candles"]) == 2
@@ -65,6 +69,8 @@ def test_compose_chart_payload_empty_candles() -> None:
     assert payload["candles"] == []
     assert payload["overlays"] == []
     assert payload["markers"] == []
+    assert payload["structure"]["schema"] == STRUCTURE_BLOCK_SCHEMA
+    assert payload["structure"]["observations"] == []
     assert payload["provenance"]["candle_count"] == 0
 
 
@@ -80,6 +86,26 @@ def test_compose_chart_payload_explicit_overlays_override() -> None:
         overlays=custom,
     )
     assert payload["overlays"] == custom
+    assert payload["structure"]["schema"] == STRUCTURE_BLOCK_SCHEMA
+
+
+def test_compose_chart_payload_explicit_structure_override() -> None:
+    candles = [_candle("2026-04-24T09:15:00+05:30", 100.0)]
+    gen = datetime(2026, 4, 24, 9, 15, tzinfo=timezone.utc)
+    custom_structure = {
+        "schema": STRUCTURE_BLOCK_SCHEMA,
+        "swing_left": 2,
+        "swing_right": 2,
+        "observations": [],
+    }
+    payload = compose_chart_payload(
+        candles=candles,
+        instrument="NIFTY",
+        timeframe="1m",
+        generated_at=gen,
+        structure=custom_structure,
+    )
+    assert payload["structure"] == custom_structure
 
 
 def test_compose_chart_payload_includes_marker_when_buy() -> None:
@@ -142,3 +168,44 @@ def test_compose_chart_payload_markers_override_skips_builder() -> None:
         markers=custom_markers,
     )
     assert payload["markers"] == custom_markers
+
+
+def test_compose_chart_payload_explicit_markers_list_m8_history_shape() -> None:
+    """M8: chart may carry multiple server-built markers when passed explicitly."""
+    candles = [
+        _candle("2026-04-24T09:15:00+05:30", 100.0),
+        _candle("2026-04-24T09:16:00+05:30", 101.0),
+    ]
+    gen = datetime(2026, 4, 24, 9, 16, tzinfo=timezone.utc)
+    two = [
+        {
+            "time": candles[0].timestamp.isoformat(),
+            "position": "belowBar",
+            "shape": "circle",
+            "label": "WATCH_BUY",
+            "decision_type": "WATCH_BUY",
+            "confidence": 50,
+            "reason": "a",
+            "evidence": [],
+        },
+        {
+            "time": candles[1].timestamp.isoformat(),
+            "position": "belowBar",
+            "shape": "arrowUp",
+            "label": "BUY",
+            "decision_type": "BUY",
+            "confidence": 90,
+            "reason": "b",
+            "evidence": [],
+        },
+    ]
+    payload = compose_chart_payload(
+        candles=candles,
+        instrument="NIFTY",
+        timeframe="1m",
+        generated_at=gen,
+        markers=two,
+    )
+    assert len(payload["markers"]) == 2
+    assert payload["markers"][1]["decision_type"] == "BUY"
+    assert DEFAULT_CHART_MARKER_HISTORY_MAX >= 2

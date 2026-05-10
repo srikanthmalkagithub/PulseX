@@ -11,6 +11,12 @@ from backend.app.pulsex.regime.regime_model import RegimeResult
 from backend.app.pulsex.schema import SNAPSHOT_SCHEMA_VERSION
 from backend.app.pulsex.setup.setup_engine import SetupEngine
 from backend.app.pulsex.snapshots.chart_composer import compose_chart_payload
+from backend.app.pulsex.snapshots.chart_markers import (
+    DEFAULT_CHART_MARKER_HISTORY_MAX,
+    accumulate_chart_marker_history,
+    build_decision_chart_markers,
+)
+from backend.app.pulsex.snapshots.chart_session import chart_marker_session_changed
 from backend.app.pulsex.snapshots.composer import compose_snapshot
 from backend.app.pulsex.storage.snapshot_writer import atomic_write_json
 
@@ -37,6 +43,10 @@ class PulseXSnapshotService:
     def __init__(self) -> None:
         self._setup_engine = SetupEngine()
         self._decision_engine = DecisionEngine()
+        # M8: chart file carries rolling marker history; isolated from engine state.
+        self._chart_marker_history: list[dict[str, Any]] = []
+        # M9: IST calendar day; reset marker history on new day.
+        self._chart_marker_session_key: str | None = None
 
     def write_latest(
         self,
@@ -72,12 +82,27 @@ class PulseXSnapshotService:
         atomic_write_json(out, full_payload)
         atomic_write_json(companion_phase1_snapshot_path(out), phase1_payload)
         if candles:
+            new_session_key, session_reset = chart_marker_session_changed(
+                self._chart_marker_session_key,
+                candles[-1],
+            )
+            if session_reset:
+                self._chart_marker_history = []
+            self._chart_marker_session_key = new_session_key
+
+            step_markers = build_decision_chart_markers(candles, decision_result)
+            self._chart_marker_history = accumulate_chart_marker_history(
+                self._chart_marker_history,
+                step_markers,
+                max_markers=DEFAULT_CHART_MARKER_HISTORY_MAX,
+            )
             chart_payload = compose_chart_payload(
                 candles=candles,
                 instrument=result.instrument,
                 timeframe="1m",
                 generated_at=candles[-1].timestamp,
                 decision_result=decision_result,
+                markers=self._chart_marker_history,
                 source="pulsex_replay",
                 provenance={"snapshot_path": str(out)},
             )

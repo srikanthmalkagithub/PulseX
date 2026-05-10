@@ -26,7 +26,11 @@
 - **M2:** See `docs/pulsex_m2_snapshot_composer.md` — pure `compose_snapshot` + `profile` (`full` / `phase1`).
 - **M3:** See `docs/pulsex_m3_api_snapshot_profiles.md` — `?profile=phase1`, dual snapshot files at write time.
 - **M4:** See `docs/pulsex_m4_chart_payload.md` — `GET /api/pulsex/chart`, `compose_chart_payload`, `latest_chart.json`.
-- **M5:** See `docs/pulsex_m5_chart_overlays.md` — VWAP + EMA overlays (schema stepped to **`2026.3`** in M7).
+- **M5:** See `docs/pulsex_m5_chart_overlays.md` — VWAP + EMA overlays (chart schema **`2026.4`** in M8; **`2026.3`** in M7).
 - **M6:** See `docs/pulsex_m6_frontend_chart.md` — dashboard LIVE chart from `/api/pulsex/chart` + overlays.
 - **M7:** See `docs/pulsex_m7_chart_markers.md` — `markers[]` at write-time, frontend maps to lightweight-charts.
-- **Suggested next:** NP-M8-001 — Kite tick / live bar path reusing `compose_chart_payload`, or marker history product spec.
+- **M8:** See `docs/pulsex_m8_chart_marker_history.md` — bounded server-side **`markers[]`** history on the chart artifact.
+- **M9:** See `docs/pulsex_m9_structure_foundation.md` — IST day reset for marker history + swing **`structure`** on chart payload.
+- **M11:** See `docs/pulsex_m11_bos_choch.md` — **`structure.transitions`** (BOS/CHoCH) on chart payload.
+- **M13:** See `docs/pulsex_m13_zones.md` — **`structure.zones`** (supply/demand from swings).
+- **Suggested next:** NP-M14-001 — frontend zones/liquidity visualization or Kite live bar path.

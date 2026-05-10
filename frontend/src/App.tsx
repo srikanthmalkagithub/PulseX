@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { fetchLatestSnapshot, getApiUrls } from "./api";
 import { fetchLatestChart, getChartApiUrls } from "./chartApi";
-import type { ChartCandle, ChartMarker, ChartOverlay, ChartPayload, SnapshotPayload } from "./types";
+import type { ChartCandle, ChartMarker, ChartOverlay, ChartPayload, ChartStructureBlock, SnapshotPayload } from "./types";
 import { StatusCard } from "./components/StatusCard";
 import { RegimeCard } from "./components/RegimeCard";
 import { SetupCard } from "./components/SetupCard";
@@ -105,6 +105,13 @@ export default function App(): JSX.Element {
     return [];
   }, [mode, liveChart]);
 
+  const chartStructure: ChartStructureBlock | null = useMemo(() => {
+    if (mode === "LIVE" && liveChart?.candles?.length && liveChart.structure) {
+      return liveChart.structure;
+    }
+    return null;
+  }, [mode, liveChart]);
+
   const chartSourceHint = useMemo(() => {
     if (mode === "MOCK") {
       return "Mock candles (MOCK mode)";
@@ -184,7 +191,13 @@ export default function App(): JSX.Element {
         <StatusCard title="Confidence" value={String(confidence)} />
       </div>
 
-      <ChartView candles={chartCandles} overlays={chartOverlays} markers={chartMarkers} chartSourceHint={chartSourceHint} />
+      <ChartView
+        candles={chartCandles}
+        overlays={chartOverlays}
+        markers={chartMarkers}
+        structure={chartStructure}
+        chartSourceHint={chartSourceHint}
+      />
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <RegimeCard snapshot={snapshot} />

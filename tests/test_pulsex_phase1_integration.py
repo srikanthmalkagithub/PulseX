@@ -7,6 +7,7 @@ from backend.app.pulsex.schema import SNAPSHOT_SCHEMA_VERSION
 from backend.app.pulsex.services.pulsex_replay_service import PulseXReplayService
 from backend.app.pulsex.services.pulsex_snapshot_service import companion_chart_path
 from backend.app.pulsex.snapshots.chart_composer import CHART_SCHEMA_VERSION
+from backend.app.pulsex.snapshots.chart_markers import DEFAULT_CHART_MARKER_HISTORY_MAX
 from backend.app.pulsex.services.pulsex_validation_service import PulseXValidationService
 
 TEST_TMP_DIR = Path("logs/test_tmp")
@@ -98,8 +99,16 @@ def test_phase1_replay_integration_writes_replay_result() -> None:
     assert len(chart["overlays"]) == 3
     assert {o["series_id"] for o in chart["overlays"]} == {"vwap", "ema_20", "ema_50"}
     assert isinstance(chart["markers"], list)
+    assert len(chart["markers"]) <= DEFAULT_CHART_MARKER_HISTORY_MAX
     for m in chart["markers"]:
         assert "time" in m and "position" in m and "decision_type" in m
+    assert "structure" in chart
+    assert chart["structure"]["schema"] == "pulsex.structure.v3"
+    assert isinstance(chart["structure"]["observations"], list)
+    assert "transitions" in chart["structure"]
+    assert isinstance(chart["structure"]["transitions"], list)
+    assert "zones" in chart["structure"]
+    assert isinstance(chart["structure"]["zones"], list)
 
 
 def test_phase1_fixture_replay_and_validation_outputs() -> None:

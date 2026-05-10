@@ -1,4 +1,14 @@
-import type { ChartFetchResult, ChartPayload, ChartPayloadEnvelope } from "./types";
+import type {
+  ChartFetchResult,
+  ChartPayload,
+  ChartPayloadEnvelope,
+  ChartStructureBlock,
+  ChartStructureLabel,
+  ChartStructureObservation,
+  ChartStructureTransition,
+  ChartStructureTransitionDirection,
+  ChartStructureTransitionType,
+} from "./types";
 
 const chartPreferredUrls = [
   "http://127.0.0.1:8000/api/pulsex/chart",
@@ -8,6 +18,10 @@ const chartPreferredUrls = [
 const configuredChartUrl = import.meta.env.VITE_PULSEX_CHART_URL as string | undefined;
 const CHART_URLS = configuredChartUrl ? [configuredChartUrl, ...chartPreferredUrls] : chartPreferredUrls;
 
+const STRUCTURE_LABELS: ReadonlySet<string> = new Set(["HH", "HL", "LH", "LL"]);
+const TRANSITION_TYPES: ReadonlySet<string> = new Set(["BOS", "CHOCH"]);
+const TRANSITION_DIRECTIONS: ReadonlySet<string> = new Set(["bullish", "bearish"]);
+
 function isChartPayload(value: unknown): value is ChartPayload {
   if (!value || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;
@@ -15,6 +29,82 @@ function isChartPayload(value: unknown): value is ChartPayload {
   if (v.overlays !== undefined && !Array.isArray(v.overlays)) return false;
   if (v.markers !== undefined && !Array.isArray(v.markers)) return false;
   return true;
+}
+
+function normalizeStructureObservation(raw: unknown): ChartStructureObservation | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.candle_index !== "number" || !Number.isFinite(o.candle_index)) return null;
+  if (typeof o.time !== "string" || !o.time.length) return null;
+  if (o.kind !== "swing_high" && o.kind !== "swing_low") return null;
+  if (typeof o.price !== "number" || !Number.isFinite(o.price)) return null;
+  let label: ChartStructureLabel | null = null;
+  if (o.label != null) {
+    if (typeof o.label !== "string" || !STRUCTURE_LABELS.has(o.label)) return null;
+    label = o.label as ChartStructureLabel;
+  }
+  return {
+    candle_index: o.candle_index,
+    time: o.time,
+    kind: o.kind,
+    price: o.price,
+    label,
+  };
+}
+
+function normalizeEvidence(raw: unknown): unknown[] {
+  if (!Array.isArray(raw)) return [];
+  return raw;
+}
+
+function normalizeStructureTransition(raw: unknown): ChartStructureTransition | null {
+  if (!raw || typeof raw !== "object") return null;
+  const t = raw as Record<string, unknown>;
+  if (typeof t.time !== "string" || !t.time.length) return null;
+  if (typeof t.type !== "string" || !TRANSITION_TYPES.has(t.type)) return null;
+  if (typeof t.direction !== "string" || !TRANSITION_DIRECTIONS.has(t.direction)) return null;
+  if (typeof t.broken_level !== "number" || !Number.isFinite(t.broken_level)) return null;
+  if (typeof t.source_swing_time !== "string") return null;
+  if (typeof t.confidence !== "number" || !Number.isFinite(t.confidence)) return null;
+  return {
+    time: t.time,
+    type: t.type as ChartStructureTransitionType,
+    direction: t.direction as ChartStructureTransitionDirection,
+    broken_level: t.broken_level,
+    source_swing_time: t.source_swing_time,
+    confidence: t.confidence,
+    evidence: normalizeEvidence(t.evidence),
+  };
+}
+
+/** Best-effort parse; returns null if shape is wrong or observations fail validation (chart still usable). */
+export function normalizeChartStructure(raw: unknown): ChartStructureBlock | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "object") return null;
+  const s = raw as Record<string, unknown>;
+  if (typeof s.schema !== "string") return null;
+  if (typeof s.swing_left !== "number" || !Number.isFinite(s.swing_left)) return null;
+  if (typeof s.swing_right !== "number" || !Number.isFinite(s.swing_right)) return null;
+  if (!Array.isArray(s.observations)) return null;
+  const observations: ChartStructureObservation[] = [];
+  for (const item of s.observations) {
+    const obs = normalizeStructureObservation(item);
+    if (obs) observations.push(obs);
+  }
+  const transitions: ChartStructureTransition[] = [];
+  if (Array.isArray(s.transitions)) {
+    for (const item of s.transitions) {
+      const tr = normalizeStructureTransition(item);
+      if (tr) transitions.push(tr);
+    }
+  }
+  return {
+    schema: s.schema,
+    swing_left: s.swing_left,
+    swing_right: s.swing_right,
+    observations,
+    transitions,
+  };
 }
 
 async function fetchChartFrom(url: string): Promise<ChartPayload | null> {
@@ -33,6 +123,7 @@ async function fetchChartFrom(url: string): Promise<ChartPayload | null> {
       ...data,
       overlays: data.overlays ?? [],
       markers: data.markers ?? [],
+      structure: normalizeChartStructure(data.structure as unknown),
     };
   }
   return null;

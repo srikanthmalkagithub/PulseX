@@ -102,6 +102,41 @@ export interface ChartMarker {
   evidence?: unknown[];
 }
 
+/** M9/M10: backend swing labels only; never computed on the client. */
+export type ChartStructureLabel = "HH" | "HL" | "LH" | "LL";
+
+export interface ChartStructureObservation {
+  candle_index: number;
+  time: string;
+  kind: "swing_high" | "swing_low";
+  price: number;
+  label: ChartStructureLabel | null;
+}
+
+/** M11: backend BOS / CHoCH transition (observations only). */
+export type ChartStructureTransitionType = "BOS" | "CHOCH";
+export type ChartStructureTransitionDirection = "bullish" | "bearish";
+
+export interface ChartStructureTransition {
+  time: string;
+  type: ChartStructureTransitionType;
+  direction: ChartStructureTransitionDirection;
+  broken_level: number;
+  source_swing_time: string;
+  confidence: number;
+  evidence: unknown[];
+}
+
+/** Versioned `structure` from `GET /api/pulsex/chart` (v2+ includes `transitions`). */
+export interface ChartStructureBlock {
+  schema: string;
+  swing_left: number;
+  swing_right: number;
+  observations: ChartStructureObservation[];
+  /** M11+; absent on older payloads — treat as []. */
+  transitions?: ChartStructureTransition[];
+}
+
 export interface ChartPayload {
   schema_version: string;
   generated_at: string;
@@ -110,6 +145,8 @@ export interface ChartPayload {
   candles: ChartCandle[];
   overlays: ChartOverlay[];
   markers: ChartMarker[];
+  /** Present on schema ≥ 2026.5 when backend emits structure intelligence. */
+  structure?: ChartStructureBlock | null;
   source: string;
   provenance?: Record<string, unknown>;
 }

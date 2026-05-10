@@ -2,7 +2,7 @@
 
 ## Chart schema
 
-- **Current chart schema:** **`2026.3`** (M7 markers); M5 introduced **`2026.2`** (`overlays[]`). Older files remain readable where fields are optional.
+- **Current chart schema:** **`2026.7`** (M13 `structure.zones`); M11 was **`2026.6`**; M9 **`2026.5`**; M5 **`2026.2`** (`overlays[]`). Older files remain readable where fields are optional.
 
 ## Overlay entries (`overlays[]`)
 

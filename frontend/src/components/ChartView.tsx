@@ -3,13 +3,24 @@ import { CandlestickSeries, ColorType, LineSeries, createChart, createSeriesMark
 import type { UTCTimestamp } from "lightweight-charts";
 import type { SeriesMarker } from "lightweight-charts";
 import { isoToUtcTimestamp } from "../chartTime";
-import type { ChartCandle, ChartMarker, ChartMarkerShape, ChartOverlay } from "../types";
+import type {
+  ChartCandle,
+  ChartMarker,
+  ChartMarkerShape,
+  ChartOverlay,
+  ChartStructureBlock,
+  ChartStructureLabel,
+  ChartStructureObservation,
+  ChartStructureTransition,
+} from "../types";
 
 export interface ChartViewProps {
   candles: ChartCandle[];
   overlays: ChartOverlay[];
   /** Server-provided markers only (M7); empty when mock fallback or NO_TRADE. */
   markers: ChartMarker[];
+  /** M10: normalized backend swing labels; omit or null when absent (MOCK / old schema). */
+  structure?: ChartStructureBlock | null;
   /** Optional hint: backend vs mock fallback */
   chartSourceHint?: string;
 }
@@ -46,6 +57,85 @@ function isMarkerShape(s: string): s is ChartMarkerShape {
   return s === "arrowUp" || s === "arrowDown" || s === "circle";
 }
 
+function structureLabelColor(label: ChartStructureLabel): string {
+  switch (label) {
+    case "HH":
+      return "#15803d";
+    case "LH":
+      return "#c2410c";
+    case "HL":
+      return "#1d4ed8";
+    case "LL":
+      return "#b91c1c";
+    default:
+      return "#64748b";
+  }
+}
+
+/** M10: square markers, bar-relative position from backend label only (no client math). */
+function toStructureMarkers(observations: ChartStructureObservation[]): SeriesMarker<UTCTimestamp>[] {
+  const out: SeriesMarker<UTCTimestamp>[] = [];
+  for (const o of observations) {
+    if (o.label === null) continue;
+    const t = isoToUtcTimestamp(o.time);
+    if (t === null) continue;
+    const position = o.label === "HH" || o.label === "LH" ? "aboveBar" : "belowBar";
+    out.push({
+      time: t,
+      position,
+      shape: "square",
+      color: structureLabelColor(o.label),
+      text: o.label,
+      size: 0.85,
+    });
+  }
+  return out;
+}
+
+function transitionMarkerLabel(t: ChartStructureTransition): string {
+  const arrow = t.direction === "bullish" ? "↑" : "↓";
+  const kind = t.type === "BOS" ? "BOS" : "CHoCH";
+  return `${kind}${arrow}`;
+}
+
+function transitionMarkerStyle(t: ChartStructureTransition): { position: "aboveBar" | "belowBar"; color: string } {
+  if (t.type === "BOS") {
+    if (t.direction === "bullish") return { position: "belowBar", color: "#047857" };
+    return { position: "aboveBar", color: "#b91c1c" };
+  }
+  if (t.direction === "bullish") return { position: "belowBar", color: "#7c3aed" };
+  return { position: "aboveBar", color: "#d97706" };
+}
+
+/** M12: circle markers; bar position from backend type+direction only. */
+function toTransitionMarkers(transitions: ChartStructureTransition[]): SeriesMarker<UTCTimestamp>[] {
+  const out: SeriesMarker<UTCTimestamp>[] = [];
+  for (const tr of transitions) {
+    const ts = isoToUtcTimestamp(tr.time);
+    if (ts === null) continue;
+    const { position, color } = transitionMarkerStyle(tr);
+    out.push({
+      time: ts,
+      position,
+      shape: "circle",
+      color,
+      text: transitionMarkerLabel(tr),
+      size: 1,
+    });
+  }
+  return out;
+}
+
+function mergeMarkersForDisplay(
+  swingMarkers: SeriesMarker<UTCTimestamp>[],
+  transitionMarkers: SeriesMarker<UTCTimestamp>[],
+  decisionMarkers: SeriesMarker<UTCTimestamp>[]
+): SeriesMarker<UTCTimestamp>[] {
+  return [...swingMarkers, ...transitionMarkers, ...decisionMarkers].sort(
+    (a, b) => (a.time as number) - (b.time as number)
+  );
+}
+
 function toBackendMarkers(markers: ChartMarker[]): SeriesMarker<UTCTimestamp>[] {
   const out: SeriesMarker<UTCTimestamp>[] = [];
   for (const m of markers) {
@@ -78,7 +168,7 @@ function toLineData(overlay: ChartOverlay): { time: UTCTimestamp; value: number 
   return out;
 }
 
-export function ChartView({ candles, overlays, markers, chartSourceHint }: ChartViewProps): JSX.Element {
+export function ChartView({ candles, overlays, markers, structure, chartSourceHint }: ChartViewProps): JSX.Element {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [chartError, setChartError] = useState<string>("");
 
@@ -99,7 +189,12 @@ export function ChartView({ candles, overlays, markers, chartSourceHint }: Chart
 
   const validChartData = useMemo(() => chartData.filter((row): row is typeof row & { time: UTCTimestamp } => row.time !== null), [chartData]);
 
-  const seriesMarkers = useMemo(() => toBackendMarkers(markers), [markers]);
+  const seriesMarkers = useMemo(() => {
+    const decision = toBackendMarkers(markers);
+    const swingRows = structure?.observations?.length ? toStructureMarkers(structure.observations) : [];
+    const transitionRows = structure?.transitions?.length ? toTransitionMarkers(structure.transitions) : [];
+    return mergeMarkersForDisplay(swingRows, transitionRows, decision);
+  }, [markers, structure]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -181,8 +276,62 @@ export function ChartView({ candles, overlays, markers, chartSourceHint }: Chart
       ) : validChartData.length === 0 ? (
         <div style={{ minHeight: 320, display: "grid", placeItems: "center", color: "#6b7280" }}>No valid candle times</div>
       ) : (
-        <div ref={containerRef} style={{ width: "100%", minHeight: 320 }} />
+        <>
+          <div ref={containerRef} style={{ width: "100%", minHeight: 320 }} />
+          <ChartLegend
+            hasSwingLabels={Boolean(structure?.observations?.some((o) => o.label != null))}
+            hasTransitions={Boolean(structure?.transitions && structure.transitions.length > 0)}
+          />
+        </>
       )}
     </section>
+  );
+}
+
+function legendItem(color: string, text: string): JSX.Element {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      <span style={{ width: 10, height: 10, background: color, borderRadius: 2, flexShrink: 0 }} aria-hidden />
+      {text}
+    </span>
+  );
+}
+
+function ChartLegend({ hasSwingLabels, hasTransitions }: { hasSwingLabels: boolean; hasTransitions: boolean }): JSX.Element {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+        fontSize: 12,
+        marginTop: 10,
+        paddingTop: 10,
+        borderTop: "1px solid #e5e7eb",
+        color: "#374151",
+      }}
+    >
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px 16px" }}>
+        {legendItem("#7c3aed", "VWAP")}
+        {legendItem("#2563eb", "EMA 20")}
+        {legendItem("#64748b", "EMA 50")}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px 16px", alignItems: "center" }}>
+        <span style={{ fontWeight: 600, color: "#111827" }}>Swings (backend)</span>
+        {legendItem("#15803d", "HH")}
+        {legendItem("#c2410c", "LH")}
+        {legendItem("#1d4ed8", "HL")}
+        {legendItem("#b91c1c", "LL")}
+        {!hasSwingLabels ? <span style={{ color: "#9ca3af" }}>— no labeled swings in payload</span> : null}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "12px 16px", alignItems: "center" }}>
+        <span style={{ fontWeight: 600, color: "#111827" }}>Transitions (backend)</span>
+        {legendItem("#047857", "BOS↑")}
+        {legendItem("#b91c1c", "BOS↓")}
+        {legendItem("#7c3aed", "CHoCH↑")}
+        {legendItem("#d97706", "CHoCH↓")}
+        {!hasTransitions ? <span style={{ color: "#9ca3af" }}>— none in payload</span> : null}
+      </div>
+    </div>
   );
 }
