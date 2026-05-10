@@ -1,0 +1,27 @@
+.env
+.env.*
+!.env.example
+*.token
+*.tokens
+token.json
+tokens.json
+logs/**/tokens*.json
+
+# Generated / local
+logs/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+.venv/
+venv/
+
+# Node / frontend build
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+*.log

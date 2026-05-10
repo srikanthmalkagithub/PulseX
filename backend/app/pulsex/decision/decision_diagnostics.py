@@ -1,0 +1,66 @@
+"""Decision diagnostics helpers for Phase 3 scaffold."""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def build_decision_diagnostics(
+    *,
+    setup_type: str,
+    setup_direction: str,
+    regime: str,
+    regime_direction: str,
+    decision_reason_stage: str = "scaffold",
+    watch_logic_enabled: bool = False,
+    setup_confidence: int = 0,
+    setup_confidence_band: str = "LOW",
+    watch_threshold: int = 50,
+    contradiction_blocked: bool = False,
+    contradiction_reason: str = "",
+    allowed_reversal_context: bool = False,
+    confirm_logic_enabled: bool = False,
+    confirm_threshold: int = 70,
+    confirmation_allowed: bool = False,
+    confirmation_blocked_reason: str = "",
+    confirmation_setup_type: str = "NONE",
+    regime_alignment_required: bool = False,
+    regime_aligned: bool = False,
+    reversal_confirm_allowed: bool = False,
+    conflict_filter_enabled: bool = False,
+    decision_blocked: bool = False,
+    block_reason: str = "",
+    block_rule_id: str = "",
+    blocked_original_decision: str = "",
+    reversal_context_allowed: bool = False,
+) -> dict[str, Any]:
+    """Build diagnostics for scaffold/watch decision output."""
+    return {
+        "setup_type": setup_type,
+        "setup_direction": setup_direction,
+        "regime": regime,
+        "regime_direction": regime_direction,
+        "decision_reason_stage": decision_reason_stage,
+        "watch_logic_enabled": watch_logic_enabled,
+        "setup_confidence": setup_confidence,
+        "setup_confidence_band": setup_confidence_band,
+        "watch_threshold": watch_threshold,
+        "contradiction_blocked": contradiction_blocked,
+        "contradiction_reason": contradiction_reason,
+        "allowed_reversal_context": allowed_reversal_context,
+        "confirm_logic_enabled": confirm_logic_enabled,
+        "confirm_threshold": confirm_threshold,
+        "confirmation_allowed": confirmation_allowed,
+        "confirmation_blocked_reason": confirmation_blocked_reason,
+        "confirmation_setup_type": confirmation_setup_type,
+        "regime_alignment_required": regime_alignment_required,
+        "regime_aligned": regime_aligned,
+        "reversal_confirm_allowed": reversal_confirm_allowed,
+        "conflict_filter_enabled": conflict_filter_enabled,
+        "decision_blocked": decision_blocked,
+        "block_reason": block_reason,
+        "block_rule_id": block_rule_id,
+        "blocked_original_decision": blocked_original_decision,
+        "reversal_context_allowed": reversal_context_allowed,
+        "execution_logic_enabled": False,
+    }
