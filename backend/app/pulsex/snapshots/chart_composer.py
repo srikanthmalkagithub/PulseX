@@ -9,11 +9,15 @@ from typing import Any
 from backend.app.pulsex.data.candle_model import Candle
 from backend.app.pulsex.decision.decision_model import DecisionResult
 from backend.app.pulsex.intelligence.structure.swing_structure import build_chart_structure_block
+from backend.app.pulsex.intelligence.structure.tuning_instrument_defaults import (
+    build_tuning_diagnostics,
+    resolve_instrument_tuning,
+)
 from backend.app.pulsex.snapshots.chart_markers import build_decision_chart_markers
 from backend.app.pulsex.snapshots.chart_overlays import build_indicator_overlays
 
-# M13: structure ``zones``; M11 transitions; M9 swings; M8 markers; M7 markers.
-CHART_SCHEMA_VERSION = "2026.7"
+# M15: structure ``liquidity_events``; M13 ``zones``; M11 transitions; M9 swings; M8/M7 markers.
+CHART_SCHEMA_VERSION = "2026.10"
 
 
 def _candle_row(candle: Candle, *, is_sealed: bool) -> dict[str, Any]:
@@ -57,12 +61,19 @@ def compose_chart_payload(
     prov = dict(provenance) if provenance else {}
     prov.setdefault("candle_count", len(rows))
     prov.setdefault("timeframe", timeframe)
+    tuning = resolve_instrument_tuning(instrument)
     overlay_rows = build_indicator_overlays(candles, timeframe) if overlays is None else list(overlays)
     if markers is not None:
         marker_rows = list(markers)
     else:
-        marker_rows = build_decision_chart_markers(candles, decision_result)
-    structure_block = build_chart_structure_block(candles) if structure is None else dict(structure)
+        marker_rows = build_decision_chart_markers(
+            candles,
+            decision_result,
+            min_confidence=int(tuning["marker_confidence_threshold"]),
+        )
+    structure_block = (
+        build_chart_structure_block(candles, instrument=instrument) if structure is None else dict(structure)
+    )
     return {
         "schema_version": schema_version,
         "generated_at": generated_at.isoformat(),
@@ -72,6 +83,14 @@ def compose_chart_payload(
         "overlays": overlay_rows,
         "markers": marker_rows,
         "structure": structure_block,
+        "tuning_diagnostics": build_tuning_diagnostics(
+            instrument,
+            swing_filter=tuning["swing_filter"],
+            bos_config=tuning["bos_config"],
+            liquidity_config=tuning["liquidity_config"],
+            marker_confidence_threshold=int(tuning["marker_confidence_threshold"]),
+            marker_dedupe_seconds=float(tuning["marker_dedupe_seconds"]),
+        ),
         "source": source,
         "provenance": prov,
     }

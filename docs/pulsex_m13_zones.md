@@ -22,16 +22,16 @@ Evaluation uses **close only**, on bars with index **`> candle_index + swing_rig
 
 ## Chart payload
 
-- **Structure schema:** **`pulsex.structure.v3`**
-- **Chart schema:** **`2026.7`**
+- **Structure schema (M13):** **`pulsex.structure.v3`** introduced **`zones[]`**; chart now ships **`pulsex.structure.v4`** with M15 **`liquidity_events[]`** (see `docs/pulsex_m15_liquidity_sweeps.md`).
+- **Chart schema:** **`2026.8`** (was **`2026.7`** for M13-only charts).
 - **`structure.zones[]`** fields: `zone_id`, `type`, `start_time`, `end_time`, `low`, `high`, `source_swing_time`, `source_label`, `confidence`, `status`, `evidence`
 
 Zones are **observations**, not trade signals.
 
 ## Non-goals (M13)
 
-Liquidity sweeps, WebSocket, options, execution, frontend rendering.
+Liquidity sweeps, WebSocket, options, execution. (Frontend zone **rendering** is **M14** — see `docs/pulsex_m14_zone_rendering.md`.)
 
 ## Next
 
-- **NP-M14-001 (suggested):** Frontend zone bands or liquidity features from backend only.
+- **NP-M14-001:** Implemented — `docs/pulsex_m14_zone_rendering.md`.

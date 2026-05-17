@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { fetchLatestSnapshot, getApiUrls } from "./api";
 import { fetchLatestChart, getChartApiUrls } from "./chartApi";
-import type { ChartCandle, ChartMarker, ChartOverlay, ChartPayload, ChartStructureBlock, SnapshotPayload } from "./types";
+import { fetchLiveStatus, getLiveStatusApiUrls } from "./liveStatusApi";
+import type { ChartCandle, ChartMarker, ChartOverlay, ChartPayload, ChartStructureBlock, LiveStatusEnvelope, SnapshotPayload } from "./types";
 import { StatusCard } from "./components/StatusCard";
 import { RegimeCard } from "./components/RegimeCard";
 import { SetupCard } from "./components/SetupCard";
@@ -10,6 +11,7 @@ import { DiagnosticsPanel } from "./components/DiagnosticsPanel";
 import { MOCK_SCENARIO_LABELS, MOCK_SNAPSHOTS, type MockScenarioKey } from "./mockSnapshots";
 import { MOCK_CANDLES } from "./mockCandles";
 import { ChartView } from "./components/ChartView";
+import { LiveStatusCard } from "./components/LiveStatusCard";
 
 const POLL_INTERVAL_MS = 2000;
 const STALE_MS = 10000;
@@ -42,6 +44,9 @@ export default function App(): JSX.Element {
   const [liveRetryNonce, setLiveRetryNonce] = useState<number>(0);
   const [liveChart, setLiveChart] = useState<ChartPayload | null>(null);
   const [chartEndpoint, setChartEndpoint] = useState<string>("");
+  const [liveStatus, setLiveStatus] = useState<LiveStatusEnvelope | null>(null);
+  const [liveStatusError, setLiveStatusError] = useState<string>("");
+  const [liveStatusEndpoint, setLiveStatusEndpoint] = useState<string>("");
 
   useEffect(() => {
     if (mode === "MOCK") {
@@ -49,6 +54,9 @@ export default function App(): JSX.Element {
       setError("");
       setLiveChart(null);
       setChartEndpoint("");
+      setLiveStatus(null);
+      setLiveStatusError("");
+      setLiveStatusEndpoint("");
       return;
     }
     let mounted = true;
@@ -71,6 +79,16 @@ export default function App(): JSX.Element {
         setChartEndpoint(chartResult.sourceUrl);
       } catch {
         /* chart is optional; mock fallback in ChartView */
+      }
+      try {
+        const liveStatusResult = await fetchLiveStatus();
+        if (!mounted) return;
+        setLiveStatus(liveStatusResult.status);
+        setLiveStatusEndpoint(liveStatusResult.sourceUrl);
+        setLiveStatusError("");
+      } catch (err) {
+        if (!mounted) return;
+        setLiveStatusError(`Live status unavailable: ${err instanceof Error ? err.message : "Fetch failed"}`);
       }
     };
     pull();
@@ -137,6 +155,8 @@ export default function App(): JSX.Element {
           <>
             <br />
             Chart URLs: {getChartApiUrls().join(" -> ")}
+          <br />
+          Live Status URLs: {getLiveStatusApiUrls().join(" -> ")}
           </>
         ) : null}
       </div>
@@ -173,6 +193,7 @@ export default function App(): JSX.Element {
       </div>
       <div style={{ marginBottom: 10, fontSize: 13, color: "#374151" }}>{statusText}</div>
       {mode === "LIVE" && error && <div style={{ marginBottom: 10, color: "#991b1b" }}>Fetch error: {error}</div>}
+      {mode === "LIVE" ? <LiveStatusCard status={liveStatus} fetchError={liveStatusError} endpoint={liveStatusEndpoint} /> : null}
       {mode === "LIVE" && (
         <button
           type="button"

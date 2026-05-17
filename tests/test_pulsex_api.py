@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,9 +11,11 @@ from backend.app.main import app
 from backend.app.pulsex.api.routes_pulsex import (
     DEFAULT_SNAPSHOT_PATH,
     DEFAULT_SNAPSHOT_PHASE1_PATH,
+    get_live_status_payload,
     get_latest_snapshot_payload,
     normalize_snapshot_profile,
 )
+from backend.app.pulsex.services.live_runner_state import set_live_runner
 
 TEST_TMP_DIR = Path("logs/test_tmp")
 
@@ -139,3 +142,81 @@ def test_latest_snapshot_phase1_missing_file_returns_safe_envelope() -> None:
     payload = response.json()
     assert payload["available"] is False
     assert payload["data"] is None
+
+
+class _FakeRunner:
+    def __init__(self, payload: dict[str, Any]) -> None:
+        self._payload = payload
+
+    def get_health(self) -> dict[str, Any]:
+        return dict(self._payload)
+
+
+def test_get_live_status_payload_unavailable_when_runner_missing() -> None:
+    set_live_runner(None)
+    payload = get_live_status_payload()
+    assert payload["available"] is False
+    assert payload["data"] is None
+    assert "not configured" in payload["message"]
+
+
+def test_get_live_status_payload_returns_runner_health() -> None:
+    fake = _FakeRunner(
+        {
+            "running": True,
+            "live_ticks_seen": 12,
+            "live_sealed_candles_seen": 3,
+            "last_tick_time": "2026-05-10T09:17:00+05:30",
+            "last_candle_time": "2026-05-10T09:16:00+05:30",
+            "live_tick_age_seconds": 1.2,
+            "stale_data": False,
+            "stale_threshold_seconds": 30,
+            "live_last_error": None,
+            "source": "mock",
+            "live_loop_heartbeat_time": "2026-05-10T09:17:01+05:30",
+        }
+    )
+    set_live_runner(fake)  # type: ignore[arg-type]
+    payload = get_live_status_payload()
+    assert payload["available"] is True
+    assert payload["message"] == "ok"
+    assert payload["data"]["live_ticks_seen"] == 12
+    assert payload["data"]["source"] == "mock"
+    set_live_runner(None)
+
+
+def test_live_status_route_returns_safe_envelope_when_not_configured() -> None:
+    set_live_runner(None)
+    client = TestClient(app)
+    response = client.get("/api/pulsex/live-status")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["available"] is False
+    assert body["data"] is None
+
+
+def test_live_status_route_returns_runner_payload() -> None:
+    fake = _FakeRunner(
+        {
+            "running": False,
+            "live_ticks_seen": 0,
+            "live_sealed_candles_seen": 0,
+            "last_tick_time": None,
+            "last_candle_time": None,
+            "live_tick_age_seconds": None,
+            "stale_data": False,
+            "stale_threshold_seconds": 30,
+            "live_last_error": "temporary",
+            "source": "kite_polling",
+            "live_loop_heartbeat_time": None,
+        }
+    )
+    set_live_runner(fake)  # type: ignore[arg-type]
+    client = TestClient(app)
+    response = client.get("/api/pulsex/live-status")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["available"] is True
+    assert body["data"]["source"] == "kite_polling"
+    assert body["data"]["live_last_error"] == "temporary"
+    set_live_runner(None)

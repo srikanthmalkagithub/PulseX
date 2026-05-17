@@ -115,6 +115,7 @@ def test_zone_dto_keys() -> None:
         "source_swing_time",
         "source_label",
         "confidence",
+        "confidence_tier",
         "status",
         "evidence",
     }

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.main import app
 from backend.app.pulsex.api.routes_pulsex import DEFAULT_CHART_PATH, get_chart_payload
+from backend.app.pulsex.intelligence.structure.swing_structure import STRUCTURE_BLOCK_SCHEMA
 from backend.app.pulsex.snapshots.chart_composer import CHART_SCHEMA_VERSION
 from backend.app.pulsex.snapshots.chart_markers import DEFAULT_CHART_MARKER_HISTORY_MAX
 from backend.app.pulsex.services.pulsex_replay_service import PulseXReplayService
@@ -122,4 +123,7 @@ def test_chart_route_available_after_replay_writes_chart() -> None:
     assert isinstance(payload["data"]["markers"], list)
     assert len(payload["data"]["markers"]) <= DEFAULT_CHART_MARKER_HISTORY_MAX
     assert "structure" in payload["data"]
-    assert payload["data"]["structure"]["schema"] == "pulsex.structure.v3"
+    assert payload["data"]["structure"]["schema"] == STRUCTURE_BLOCK_SCHEMA
+    assert isinstance(payload["data"]["structure"]["liquidity_events"], list)
+    assert payload["data"]["tuning_diagnostics"]["instrument"] == "NIFTY"
+    assert payload["data"]["structure"]["tuning_diagnostics"]["marker_confidence_threshold"] == 44

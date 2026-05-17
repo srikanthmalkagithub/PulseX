@@ -77,6 +77,7 @@ def test_build_markers_buy_aligns_latest_candle_time() -> None:
     assert m["shape"] == "arrowUp"
     assert m["decision_type"] == "BUY"
     assert m["confidence"] == 85
+    assert m["confidence_tier"] == "HIGH"
     assert m["reason"] == "confirmed"
     assert m["evidence"] == []
     assert m["label"] == "BUY"

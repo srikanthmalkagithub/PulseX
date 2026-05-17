@@ -6,6 +6,7 @@ from pathlib import Path
 from backend.app.pulsex.schema import SNAPSHOT_SCHEMA_VERSION
 from backend.app.pulsex.services.pulsex_replay_service import PulseXReplayService
 from backend.app.pulsex.services.pulsex_snapshot_service import companion_chart_path
+from backend.app.pulsex.intelligence.structure.swing_structure import STRUCTURE_BLOCK_SCHEMA
 from backend.app.pulsex.snapshots.chart_composer import CHART_SCHEMA_VERSION
 from backend.app.pulsex.snapshots.chart_markers import DEFAULT_CHART_MARKER_HISTORY_MAX
 from backend.app.pulsex.services.pulsex_validation_service import PulseXValidationService
@@ -71,6 +72,8 @@ def test_phase1_replay_integration_writes_replay_result() -> None:
     } <= set(snapshot.keys())
     assert snapshot["schema_version"] == SNAPSHOT_SCHEMA_VERSION
     assert snapshot["instrument"] == "NIFTY"
+    assert snapshot["tuning_diagnostics"]["instrument"] == "NIFTY"
+    assert snapshot["tuning_diagnostics"]["swing_spacing_bars"] == 4
     assert {
         "candle_count",
         "last_candle_time",
@@ -103,12 +106,16 @@ def test_phase1_replay_integration_writes_replay_result() -> None:
     for m in chart["markers"]:
         assert "time" in m and "position" in m and "decision_type" in m
     assert "structure" in chart
-    assert chart["structure"]["schema"] == "pulsex.structure.v3"
+    assert chart["structure"]["schema"] == STRUCTURE_BLOCK_SCHEMA
     assert isinstance(chart["structure"]["observations"], list)
     assert "transitions" in chart["structure"]
     assert isinstance(chart["structure"]["transitions"], list)
     assert "zones" in chart["structure"]
     assert isinstance(chart["structure"]["zones"], list)
+    assert "liquidity_events" in chart["structure"]
+    assert isinstance(chart["structure"]["liquidity_events"], list)
+    assert chart["tuning_diagnostics"]["instrument"] == "NIFTY"
+    assert chart["structure"]["tuning_diagnostics"]["marker_dedupe_seconds"] == 20.0
 
 
 def test_phase1_fixture_replay_and_validation_outputs() -> None:

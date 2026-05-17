@@ -13,7 +13,7 @@ Versioned **chart** JSON for future frontend use (replace `MOCK_CANDLES`), compo
 
 | Field | Description |
 |--------|-------------|
-| `schema_version` | Chart contract version (**`2026.7`** M13 `structure.zones`; **`2026.6`** transitions; **`2026.5`** structure block; `2026.2` overlays; `2026.1` candles-only). |
+| `schema_version` | Chart contract version (**`2026.10`** M23 `tuning_diagnostics`; **`2026.9`** M22 confidence tiers + tuning; **`2026.8`** M15 `structure.liquidity_events`; **`2026.7`** M13 `structure.zones`; **`2026.6`** transitions; **`2026.5`** structure block; `2026.2` overlays; `2026.1` candles-only). |
 | `generated_at` | ISO timestamp (latest candle time in replay). |
 | `instrument` | Symbol / instrument id. |
 | `timeframe` | e.g. `1m` for current replay bars. |

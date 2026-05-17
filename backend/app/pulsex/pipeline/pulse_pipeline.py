@@ -36,6 +36,8 @@ class PulsePipeline:
         candles: list[Candle],
         close: float,
         output_path: str | Path = DEFAULT_SNAPSHOT_OUTPUT,
+        snapshot_metadata: dict[str, Any] | None = None,
+        diagnostics_overrides: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], RegimeResult]:
         """Evaluate regime once, persist snapshot, return payload and regime result."""
         if not candles:
@@ -46,5 +48,7 @@ class PulsePipeline:
             result=regime_result,
             close=close,
             output_path=output_path,
+            snapshot_metadata=snapshot_metadata,
+            diagnostics_overrides=diagnostics_overrides,
         )
         return payload, regime_result

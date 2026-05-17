@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any, Callable
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
@@ -54,18 +55,71 @@ class MockTickSource:
 
 
 class KiteTickSource:
-    """Kite-mode source placeholder with safe credential checks."""
+    """Kite-mode source using quote/LTP polling with safe normalization."""
 
-    def __init__(self, instrument: str, access_token: str | None) -> None:
+    def __init__(
+        self,
+        instrument: str,
+        access_token: str | None,
+        *,
+        provider: KiteProvider | None = None,
+        now_fn: Callable[[], datetime] | None = None,
+    ) -> None:
         if not access_token:
             raise ValueError("kite access token missing or expired. Run scripts/kite_auth_login.py")
         self._instrument = instrument
         self._access_token = access_token
-        self._provider = KiteProvider()
+        self._provider = provider or KiteProvider()
+        self._now_fn = now_fn or (lambda: datetime.now(tz=IST))
+        # Use a conservative default quote key; allow overrides by env.
+        self._quote_symbol = os.getenv("PULSEX_KITE_QUOTE_SYMBOL", "NSE:NIFTY 50")
+        self._last_seen_ts: datetime | None = None
+
+    def _normalize_kite_tick(self, raw: dict[str, Any]) -> Tick:
+        ltp = raw.get("last_price")
+        if not isinstance(ltp, (int, float)):
+            raise ValueError("kite tick missing numeric last_price")
+        vol = raw.get("volume", 0)
+        volume = int(vol) if isinstance(vol, (int, float)) else 0
+        raw_ts = raw.get("timestamp") or raw.get("last_trade_time")
+        if isinstance(raw_ts, datetime):
+            ts = raw_ts.astimezone(IST)
+        elif isinstance(raw_ts, str):
+            ts = datetime.fromisoformat(raw_ts)
+            if ts.tzinfo is None or ts.utcoffset() is None:
+                ts = ts.replace(tzinfo=IST)
+            else:
+                ts = ts.astimezone(IST)
+        else:
+            ts = self._now_fn()
+        return Tick(
+            timestamp=ts,
+            instrument=self._instrument,
+            price=float(ltp),
+            volume=max(volume, 0),
+            source="live_kite",
+        )
 
     def get_next_tick(self) -> Tick | None:
-        """Phase 1 safe stub: integration deferred, returns no tick."""
-        return None
+        """
+        Return next normalized tick from Kite quote poll.
+
+        Returns None when no newer tick timestamp is available.
+        """
+        quote = self._provider.client.ltp([self._quote_symbol])
+        if not isinstance(quote, dict):
+            return None
+        row = quote.get(self._quote_symbol)
+        if not isinstance(row, dict):
+            return None
+        try:
+            tick = self._normalize_kite_tick(row)
+        except ValueError:
+            return None
+        if self._last_seen_ts is not None and tick.timestamp <= self._last_seen_ts:
+            return None
+        self._last_seen_ts = tick.timestamp
+        return tick
 
 
 def build_live_tick_source(config: LiveModeConfig | None = None) -> LiveTickSource:

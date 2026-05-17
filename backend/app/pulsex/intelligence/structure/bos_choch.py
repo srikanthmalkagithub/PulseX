@@ -26,6 +26,10 @@ class StructureBreakConfig:
     """Minimum additional distance beyond the swing level (close must strictly beat level by this)."""
 
     min_close_beyond: float = 0.0
+    min_bars_between_same_direction: int = 1
+    """Suppress same-direction structure breaks when the prior same-direction break was too recent."""
+    min_displacement_atr_mult: float = 0.0
+    """When > 0, displacement beyond the swing must also exceed this multiple of ATR at ``t``."""
 
 
 def _visible_observations(
@@ -82,6 +86,21 @@ def _swing_bias(visible: Sequence[dict[str, Any]]) -> Regime | None:
     return None
 
 
+def _bar_tr(candles: Sequence[Candle], i: int) -> float:
+    c = candles[i]
+    prev_close = candles[i - 1].close if i > 0 else c.open
+    return max(c.high - c.low, abs(c.high - prev_close), abs(c.low - prev_close))
+
+
+def _atr_at(candles: Sequence[Candle], end_i: int, length: int = 14) -> float:
+    start = max(0, end_i - length + 1)
+    acc = 0.0
+    for i in range(start, end_i + 1):
+        acc += _bar_tr(candles, i)
+    span = end_i - start + 1
+    return max(acc / max(span, 1), 1e-9)
+
+
 def _transition_row(
     *,
     time_iso: str,
@@ -90,6 +109,8 @@ def _transition_row(
     broken_level: float,
     source_swing_time: str,
     evidence: list[str],
+    confidence_tier: Literal["LOW", "MEDIUM", "HIGH"],
+    confidence: int,
 ) -> dict[str, Any]:
     return {
         "time": time_iso,
@@ -97,9 +118,19 @@ def _transition_row(
         "direction": direction,
         "broken_level": float(broken_level),
         "source_swing_time": source_swing_time,
-        "confidence": 100,
+        "confidence": confidence,
+        "confidence_tier": confidence_tier,
         "evidence": evidence,
     }
+
+
+def _tier_from_displacement(displacement: float, atr: float) -> tuple[Literal["LOW", "MEDIUM", "HIGH"], int]:
+    ratio = displacement / max(atr, 1e-9)
+    if ratio >= 0.55:
+        return "HIGH", 90
+    if ratio >= 0.25:
+        return "MEDIUM", 65
+    return "LOW", 42
 
 
 def detect_structure_transitions(
@@ -126,6 +157,8 @@ def detect_structure_transitions(
     transitions: list[dict[str, Any]] = []
     seen_bull_src: int | None = None
     seen_bear_src: int | None = None
+    last_bull_emit = -10**9
+    last_bear_emit = -10**9
 
     for t in range(n):
         visible = _visible_observations(observations, bar_index=t, swing_right=swing_right)
@@ -138,26 +171,32 @@ def detect_structure_transitions(
         last_l = _last_swing(visible, "swing_low")
         close_px = candles[t].close
         time_iso = candles[t].timestamp.isoformat()
+        atr = _atr_at(candles, t)
+        disp_add = max(float(cfg.min_close_beyond), float(cfg.min_displacement_atr_mult) * atr)
 
         bullish = (
             last_h is not None
-            and close_px > float(last_h["price"]) + cfg.min_close_beyond
+            and close_px > float(last_h["price"]) + disp_add
             and seen_bull_src != int(last_h["candle_index"])
+            and (t - last_bull_emit >= cfg.min_bars_between_same_direction)
         )
         bearish = (
             last_l is not None
-            and close_px < float(last_l["price"]) - cfg.min_close_beyond
+            and close_px < float(last_l["price"]) - disp_add
             and seen_bear_src != int(last_l["candle_index"])
+            and (t - last_bear_emit >= cfg.min_bars_between_same_direction)
         )
 
         if bullish and last_h is not None:
             src_i = int(last_h["candle_index"])
+            displacement = close_px - float(last_h["price"])
+            tier, score = _tier_from_displacement(displacement, atr)
             if running == "bull":
                 ttype: TransitionType = "BOS"
-                evidence = ["close_above_last_swing_high", "running_regime=bull", "continuation"]
+                evidence = ["close_above_last_swing_high", "running_regime=bull", "continuation", f"confidence_tier={tier}"]
             else:
                 ttype = "CHOCH"
-                evidence = ["close_above_last_swing_high", f"running_regime={running}", "opposing_break"]
+                evidence = ["close_above_last_swing_high", f"running_regime={running}", "opposing_break", f"confidence_tier={tier}"]
                 running = "bull"
             transitions.append(
                 _transition_row(
@@ -167,17 +206,22 @@ def detect_structure_transitions(
                     broken_level=float(last_h["price"]),
                     source_swing_time=str(last_h["time"]),
                     evidence=evidence,
+                    confidence_tier=tier,
+                    confidence=score,
                 )
             )
             seen_bull_src = src_i
+            last_bull_emit = t
         elif bearish and last_l is not None:
             src_i = int(last_l["candle_index"])
+            displacement = float(last_l["price"]) - close_px
+            tier, score = _tier_from_displacement(displacement, atr)
             if running == "bear":
                 ttype2: TransitionType = "BOS"
-                evidence2 = ["close_below_last_swing_low", "running_regime=bear", "continuation"]
+                evidence2 = ["close_below_last_swing_low", "running_regime=bear", "continuation", f"confidence_tier={tier}"]
             else:
                 ttype2 = "CHOCH"
-                evidence2 = ["close_below_last_swing_low", f"running_regime={running}", "opposing_break"]
+                evidence2 = ["close_below_last_swing_low", f"running_regime={running}", "opposing_break", f"confidence_tier={tier}"]
                 running = "bear"
             transitions.append(
                 _transition_row(
@@ -187,8 +231,11 @@ def detect_structure_transitions(
                     broken_level=float(last_l["price"]),
                     source_swing_time=str(last_l["time"]),
                     evidence=evidence2,
+                    confidence_tier=tier,
+                    confidence=score,
                 )
             )
             seen_bear_src = src_i
+            last_bear_emit = t
 
     return transitions

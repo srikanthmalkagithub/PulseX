@@ -132,11 +132,34 @@ def test_build_chart_structure_block_shape() -> None:
     assert block["schema"] == STRUCTURE_BLOCK_SCHEMA
     assert block["swing_left"] == 2
     assert block["swing_right"] == 2
+    assert block["tuning_diagnostics"]["instrument"] == "NIFTY"
+    assert block["tuning_diagnostics"]["swing_spacing_bars"] == 4
     assert "transitions" in block
     assert isinstance(block["transitions"], list)
     assert len(block["observations"]) >= 1
     obs = block["observations"][0]
-    assert set(obs.keys()) == {"candle_index", "time", "kind", "price", "label"}
+    assert set(obs.keys()) == {"candle_index", "time", "kind", "price", "label", "confidence_tier"}
+    assert "liquidity_events" in block
+    assert isinstance(block["liquidity_events"], list)
+
+
+def test_build_chart_structure_block_applies_sensex_defaults() -> None:
+    candles = [
+        Candle(
+            timestamp=datetime.fromisoformat("2026-04-24T09:15:00+05:30"),
+            instrument="SENSEX",
+            open=90,
+            high=91,
+            low=89,
+            close=90,
+            volume=1,
+            source="replay",
+        )
+    ]
+    block = build_chart_structure_block(candles, instrument="SENSEX")
+    assert block["tuning_diagnostics"]["instrument"] == "SENSEX"
+    assert block["tuning_diagnostics"]["swing_spacing_bars"] == 5
+    assert block["tuning_diagnostics"]["prominence_atr_multiplier"] == 0.22
 
 
 def test_invalid_window_raises() -> None:

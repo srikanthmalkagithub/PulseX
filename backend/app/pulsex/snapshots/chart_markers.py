@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any, Literal
 
 from backend.app.pulsex.data.candle_model import Candle
@@ -11,9 +12,24 @@ from backend.app.pulsex.decision.decision_types import DecisionType
 
 MarkerPosition = Literal["aboveBar", "belowBar"]
 MarkerShape = Literal["arrowUp", "arrowDown", "circle"]
+MarkerConfidenceTier = Literal["LOW", "MEDIUM", "HIGH"]
 
 # M8: rolling marker list on the chart artifact (replay / live steps); does not touch decision state.
 DEFAULT_CHART_MARKER_HISTORY_MAX = 100
+
+MIN_DECISION_MARKER_CONFIDENCE = 42
+
+
+def _marker_confidence_tier(decision_result: DecisionResult) -> MarkerConfidenceTier:
+    band = str(decision_result.diagnostics.get("confidence_band", "")).upper()
+    if band in ("HIGH", "MEDIUM", "LOW"):
+        return band  # type: ignore[return-value]
+    c = int(decision_result.confidence)
+    if c >= 75:
+        return "HIGH"
+    if c >= 50:
+        return "MEDIUM"
+    return "LOW"
 
 
 def _marker_dict(
@@ -24,6 +40,7 @@ def _marker_dict(
     label: str,
     decision_type: str,
     confidence: int,
+    confidence_tier: MarkerConfidenceTier,
     reason: str,
 ) -> dict[str, Any]:
     return {
@@ -33,6 +50,7 @@ def _marker_dict(
         "label": label,
         "decision_type": decision_type,
         "confidence": confidence,
+        "confidence_tier": confidence_tier,
         "reason": reason,
         "evidence": [],
     }
@@ -41,6 +59,8 @@ def _marker_dict(
 def build_decision_chart_markers(
     candles: Sequence[Candle],
     decision_result: DecisionResult | None,
+    *,
+    min_confidence: int = MIN_DECISION_MARKER_CONFIDENCE,
 ) -> list[dict[str, Any]]:
     """
     At most one marker on the latest sealed candle (current step only; no history stack).
@@ -50,6 +70,9 @@ def build_decision_chart_markers(
     if not candles or decision_result is None:
         return []
 
+    if int(decision_result.confidence) < int(min_confidence):
+        return []
+
     decision = decision_result.decision
     if decision == DecisionType.NO_TRADE:
         return []
@@ -57,6 +80,7 @@ def build_decision_chart_markers(
     time_iso = candles[-1].timestamp.isoformat()
     conf = int(decision_result.confidence)
     reason = decision_result.reason
+    tier = _marker_confidence_tier(decision_result)
 
     if decision == DecisionType.BUY:
         return [
@@ -67,6 +91,7 @@ def build_decision_chart_markers(
                 label="BUY",
                 decision_type=DecisionType.BUY.value,
                 confidence=conf,
+                confidence_tier=tier,
                 reason=reason,
             )
         ]
@@ -79,6 +104,7 @@ def build_decision_chart_markers(
                 label="SELL",
                 decision_type=DecisionType.SELL.value,
                 confidence=conf,
+                confidence_tier=tier,
                 reason=reason,
             )
         ]
@@ -91,6 +117,7 @@ def build_decision_chart_markers(
                 label="WATCH_BUY",
                 decision_type=DecisionType.WATCH_BUY.value,
                 confidence=conf,
+                confidence_tier=tier,
                 reason=reason,
             )
         ]
@@ -103,6 +130,7 @@ def build_decision_chart_markers(
                 label="WATCH_SELL",
                 decision_type=DecisionType.WATCH_SELL.value,
                 confidence=conf,
+                confidence_tier=tier,
                 reason=reason,
             )
         ]
@@ -119,12 +147,15 @@ def accumulate_chart_marker_history(
     step_markers: Sequence[dict[str, Any]],
     *,
     max_markers: int = DEFAULT_CHART_MARKER_HISTORY_MAX,
+    min_seconds_between_same_decision: float = 0.0,
 ) -> list[dict[str, Any]]:
     """
     Append markers from the current pipeline step without mutating decision engines.
 
     - Skips NO_TRADE implicitly (``step_markers`` is empty from ``build_decision_chart_markers``).
     - Drops duplicates when (time, decision_type) already exists in ``prior``.
+    - When ``min_seconds_between_same_decision`` > 0, skips appending if the last marker shares the
+      same ``decision_type`` and the timestamp delta is smaller than the threshold (M22).
     - Keeps chronological insertion order; trims from the front when longer than ``max_markers``.
     """
     if max_markers < 1:
@@ -135,6 +166,16 @@ def accumulate_chart_marker_history(
         key = chart_marker_identity(m)
         if key in seen:
             continue
+        if min_seconds_between_same_decision > 0.0 and out:
+            last = out[-1]
+            if str(last.get("decision_type")) == str(m.get("decision_type")):
+                try:
+                    t0 = datetime.fromisoformat(str(last["time"]).replace("Z", "+00:00"))
+                    t1 = datetime.fromisoformat(str(m["time"]).replace("Z", "+00:00"))
+                    if abs((t1 - t0).total_seconds()) < min_seconds_between_same_decision:
+                        continue
+                except ValueError:
+                    pass
         seen.add(key)
         out.append(dict(m))
     if len(out) > max_markers:

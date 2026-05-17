@@ -48,6 +48,8 @@ def test_compose_chart_payload_shape_and_candles() -> None:
     assert {o["series_id"] for o in payload["overlays"]} == {"vwap", "ema_20", "ema_50"}
     assert payload["markers"] == []
     assert payload["structure"]["schema"] == STRUCTURE_BLOCK_SCHEMA
+    assert payload["structure"]["tuning_diagnostics"]["instrument"] == "NIFTY"
+    assert payload["tuning_diagnostics"]["marker_confidence_threshold"] == 44
     assert isinstance(payload["structure"]["observations"], list)
     assert payload["provenance"]["unit"] is True
     assert payload["provenance"]["candle_count"] == 2
@@ -106,6 +108,40 @@ def test_compose_chart_payload_explicit_structure_override() -> None:
         structure=custom_structure,
     )
     assert payload["structure"] == custom_structure
+
+
+def test_compose_chart_payload_uses_instrument_default_marker_threshold() -> None:
+    candles = [
+        Candle(
+            timestamp=datetime.fromisoformat("2026-04-24T09:15:00+05:30"),
+            instrument="SENSEX",
+            open=100.0,
+            high=100.3,
+            low=99.8,
+            close=100.1,
+            volume=100,
+            source="replay",
+        )
+    ]
+    gen = datetime(2026, 4, 24, 9, 15, tzinfo=timezone.utc)
+    dr = DecisionResult(
+        timestamp=candles[0].timestamp,
+        instrument="SENSEX",
+        decision=DecisionType.WATCH_BUY,
+        direction="BULLISH",
+        confidence=45,
+        reason="below sensex threshold",
+        diagnostics={},
+    )
+    payload = compose_chart_payload(
+        candles=candles,
+        instrument="SENSEX",
+        timeframe="1m",
+        generated_at=gen,
+        decision_result=dr,
+    )
+    assert payload["markers"] == []
+    assert payload["tuning_diagnostics"]["marker_confidence_threshold"] == 48
 
 
 def test_compose_chart_payload_includes_marker_when_buy() -> None:

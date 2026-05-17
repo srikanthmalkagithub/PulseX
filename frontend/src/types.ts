@@ -59,6 +59,32 @@ export interface SnapshotFetchResult {
   sourceUrl: string;
 }
 
+export type LiveStatusSource = "kite_polling" | "mock" | "unknown";
+
+export interface LiveStatusData {
+  running: boolean;
+  live_ticks_seen: number;
+  live_sealed_candles_seen: number;
+  last_tick_time: string | null;
+  last_candle_time: string | null;
+  live_tick_age_seconds: number | null;
+  stale_data: boolean;
+  stale_threshold_seconds: number;
+  live_last_error: string | null;
+  source: LiveStatusSource;
+}
+
+export interface LiveStatusEnvelope {
+  available: boolean;
+  message: string;
+  data: LiveStatusData | null;
+}
+
+export interface LiveStatusFetchResult {
+  status: LiveStatusEnvelope;
+  sourceUrl: string;
+}
+
 /** Backend chart candle (ISO `time`, same as mock shape). */
 export interface ChartCandle {
   time: string;
@@ -90,6 +116,8 @@ export interface ChartOverlay {
 export type ChartMarkerPosition = "aboveBar" | "belowBar";
 export type ChartMarkerShape = "arrowUp" | "arrowDown" | "circle";
 
+export type ConfidenceTier = "LOW" | "MEDIUM" | "HIGH";
+
 /** Server-built chart marker (M7); do not infer from snapshot on the client. */
 export interface ChartMarker {
   time: string;
@@ -98,6 +126,7 @@ export interface ChartMarker {
   label: string;
   decision_type: string;
   confidence: number;
+  confidence_tier?: ConfidenceTier;
   reason?: string;
   evidence?: unknown[];
 }
@@ -111,6 +140,8 @@ export interface ChartStructureObservation {
   kind: "swing_high" | "swing_low";
   price: number;
   label: ChartStructureLabel | null;
+  /** M22: swing pivot strength tier (optional on older payloads). */
+  confidence_tier?: ConfidenceTier;
 }
 
 /** M11: backend BOS / CHoCH transition (observations only). */
@@ -124,10 +155,48 @@ export interface ChartStructureTransition {
   broken_level: number;
   source_swing_time: string;
   confidence: number;
+  /** M22: displacement-quality tier (optional on older payloads). */
+  confidence_tier?: ConfidenceTier;
   evidence: unknown[];
 }
 
-/** Versioned `structure` from `GET /api/pulsex/chart` (v2+ includes `transitions`). */
+/** M13: backend supply/demand zone (observations only). */
+export type ChartStructureZoneType = "supply" | "demand";
+export type ChartStructureZoneStatus = "active" | "broken";
+
+export interface ChartStructureZone {
+  zone_id: string;
+  type: ChartStructureZoneType;
+  start_time: string;
+  end_time: string;
+  low: number;
+  high: number;
+  source_swing_time: string;
+  source_label: ChartStructureLabel | null;
+  confidence: number;
+  confidence_tier?: ConfidenceTier;
+  status: ChartStructureZoneStatus;
+  evidence: unknown[];
+}
+
+/** M15: backend liquidity sweep event (observations only). */
+export type ChartStructureLiquidityEventType = "liquidity_sweep";
+export type ChartStructureLiquidityEventDirection = "bullish" | "bearish";
+export type ChartStructureLiquidityEventSource = "swing" | "zone";
+
+export interface ChartStructureLiquidityEvent {
+  time: string;
+  type: ChartStructureLiquidityEventType;
+  direction: ChartStructureLiquidityEventDirection;
+  swept_level: number;
+  source: ChartStructureLiquidityEventSource;
+  source_time: string;
+  confidence: number;
+  confidence_tier?: ConfidenceTier;
+  evidence: unknown[];
+}
+
+/** Versioned `structure` from `GET /api/pulsex/chart` (v2+ transitions, v3+ zones, v4+ liquidity). */
 export interface ChartStructureBlock {
   schema: string;
   swing_left: number;
@@ -135,6 +204,10 @@ export interface ChartStructureBlock {
   observations: ChartStructureObservation[];
   /** M11+; absent on older payloads — treat as []. */
   transitions?: ChartStructureTransition[];
+  /** M13+; absent on older payloads — treat as []. */
+  zones?: ChartStructureZone[];
+  /** M15+; absent on older payloads — treat as []. */
+  liquidity_events?: ChartStructureLiquidityEvent[];
 }
 
 export interface ChartPayload {

@@ -33,4 +33,7 @@
 - **M9:** See `docs/pulsex_m9_structure_foundation.md` — IST day reset for marker history + swing **`structure`** on chart payload.
 - **M11:** See `docs/pulsex_m11_bos_choch.md` — **`structure.transitions`** (BOS/CHoCH) on chart payload.
 - **M13:** See `docs/pulsex_m13_zones.md` — **`structure.zones`** (supply/demand from swings).
+- **M20:** See `docs/pulsex_m20_live_dry_run_runbook.md` — live-market **dry-run** operator checklist before websocket, options/OI, or automation.
+- **M21:** See `docs/pulsex_m21_live_dry_run_results.md` — dry-run **evidence and lessons-learned** template (fill after M20 session).
+- **M22:** See `docs/pulsex_m22_structure_liquidity_tuning.md` — structure/liquidity **confidence + clutter tuning** (M22 implementation).
 - **Suggested next:** NP-M14-001 — frontend zones/liquidity visualization or Kite live bar path.

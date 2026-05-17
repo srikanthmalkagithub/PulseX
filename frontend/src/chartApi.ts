@@ -3,11 +3,18 @@ import type {
   ChartPayload,
   ChartPayloadEnvelope,
   ChartStructureBlock,
+  ChartStructureLiquidityEvent,
+  ChartStructureLiquidityEventDirection,
+  ChartStructureLiquidityEventSource,
+  ChartStructureLiquidityEventType,
   ChartStructureLabel,
   ChartStructureObservation,
   ChartStructureTransition,
   ChartStructureTransitionDirection,
   ChartStructureTransitionType,
+  ChartStructureZone,
+  ChartStructureZoneStatus,
+  ChartStructureZoneType,
 } from "./types";
 
 const chartPreferredUrls = [
@@ -21,6 +28,11 @@ const CHART_URLS = configuredChartUrl ? [configuredChartUrl, ...chartPreferredUr
 const STRUCTURE_LABELS: ReadonlySet<string> = new Set(["HH", "HL", "LH", "LL"]);
 const TRANSITION_TYPES: ReadonlySet<string> = new Set(["BOS", "CHOCH"]);
 const TRANSITION_DIRECTIONS: ReadonlySet<string> = new Set(["bullish", "bearish"]);
+const ZONE_TYPES: ReadonlySet<string> = new Set(["supply", "demand"]);
+const ZONE_STATUSES: ReadonlySet<string> = new Set(["active", "broken"]);
+const LIQUIDITY_EVENT_TYPES: ReadonlySet<string> = new Set(["liquidity_sweep"]);
+const LIQUIDITY_EVENT_DIRECTIONS: ReadonlySet<string> = new Set(["bullish", "bearish"]);
+const LIQUIDITY_EVENT_SOURCES: ReadonlySet<string> = new Set(["swing", "zone"]);
 
 function isChartPayload(value: unknown): value is ChartPayload {
   if (!value || typeof value !== "object") return false;
@@ -57,6 +69,39 @@ function normalizeEvidence(raw: unknown): unknown[] {
   return raw;
 }
 
+function normalizeStructureZone(raw: unknown): ChartStructureZone | null {
+  if (!raw || typeof raw !== "object") return null;
+  const z = raw as Record<string, unknown>;
+  if (typeof z.zone_id !== "string" || !z.zone_id.length) return null;
+  if (typeof z.type !== "string" || !ZONE_TYPES.has(z.type)) return null;
+  if (typeof z.start_time !== "string" || !z.start_time.length) return null;
+  if (typeof z.end_time !== "string" || !z.end_time.length) return null;
+  if (typeof z.low !== "number" || !Number.isFinite(z.low)) return null;
+  if (typeof z.high !== "number" || !Number.isFinite(z.high)) return null;
+  if (z.high < z.low) return null;
+  if (typeof z.source_swing_time !== "string") return null;
+  if (typeof z.status !== "string" || !ZONE_STATUSES.has(z.status)) return null;
+  if (typeof z.confidence !== "number" || !Number.isFinite(z.confidence)) return null;
+  let source_label: ChartStructureLabel | null = null;
+  if (z.source_label != null) {
+    if (typeof z.source_label !== "string" || !STRUCTURE_LABELS.has(z.source_label)) return null;
+    source_label = z.source_label as ChartStructureLabel;
+  }
+  return {
+    zone_id: z.zone_id,
+    type: z.type as ChartStructureZoneType,
+    start_time: z.start_time,
+    end_time: z.end_time,
+    low: z.low,
+    high: z.high,
+    source_swing_time: z.source_swing_time,
+    source_label,
+    confidence: z.confidence,
+    status: z.status as ChartStructureZoneStatus,
+    evidence: normalizeEvidence(z.evidence),
+  };
+}
+
 function normalizeStructureTransition(raw: unknown): ChartStructureTransition | null {
   if (!raw || typeof raw !== "object") return null;
   const t = raw as Record<string, unknown>;
@@ -74,6 +119,28 @@ function normalizeStructureTransition(raw: unknown): ChartStructureTransition | 
     source_swing_time: t.source_swing_time,
     confidence: t.confidence,
     evidence: normalizeEvidence(t.evidence),
+  };
+}
+
+function normalizeStructureLiquidityEvent(raw: unknown): ChartStructureLiquidityEvent | null {
+  if (!raw || typeof raw !== "object") return null;
+  const e = raw as Record<string, unknown>;
+  if (typeof e.time !== "string" || !e.time.length) return null;
+  if (typeof e.type !== "string" || !LIQUIDITY_EVENT_TYPES.has(e.type)) return null;
+  if (typeof e.direction !== "string" || !LIQUIDITY_EVENT_DIRECTIONS.has(e.direction)) return null;
+  if (typeof e.swept_level !== "number" || !Number.isFinite(e.swept_level)) return null;
+  if (typeof e.source !== "string" || !LIQUIDITY_EVENT_SOURCES.has(e.source)) return null;
+  if (typeof e.source_time !== "string") return null;
+  if (typeof e.confidence !== "number" || !Number.isFinite(e.confidence)) return null;
+  return {
+    time: e.time,
+    type: e.type as ChartStructureLiquidityEventType,
+    direction: e.direction as ChartStructureLiquidityEventDirection,
+    swept_level: e.swept_level,
+    source: e.source as ChartStructureLiquidityEventSource,
+    source_time: e.source_time,
+    confidence: e.confidence,
+    evidence: normalizeEvidence(e.evidence),
   };
 }
 
@@ -98,12 +165,28 @@ export function normalizeChartStructure(raw: unknown): ChartStructureBlock | nul
       if (tr) transitions.push(tr);
     }
   }
+  const zones: ChartStructureZone[] = [];
+  if (Array.isArray(s.zones)) {
+    for (const item of s.zones) {
+      const zn = normalizeStructureZone(item);
+      if (zn) zones.push(zn);
+    }
+  }
+  const liquidity_events: ChartStructureLiquidityEvent[] = [];
+  if (Array.isArray(s.liquidity_events)) {
+    for (const item of s.liquidity_events) {
+      const evt = normalizeStructureLiquidityEvent(item);
+      if (evt) liquidity_events.push(evt);
+    }
+  }
   return {
     schema: s.schema,
     swing_left: s.swing_left,
     swing_right: s.swing_right,
     observations,
     transitions,
+    zones,
+    liquidity_events,
   };
 }
 

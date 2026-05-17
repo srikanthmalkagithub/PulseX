@@ -206,5 +206,6 @@ def test_build_chart_structure_block_includes_transitions() -> None:
             "broken_level",
             "source_swing_time",
             "confidence",
+            "confidence_tier",
             "evidence",
         }

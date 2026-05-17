@@ -7,6 +7,7 @@ from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
 
+from backend.app.pulsex.services.live_runner_state import get_live_runner
 from backend.app.pulsex.services.pulsex_snapshot_service import (
     DEFAULT_SNAPSHOT_OUTPUT,
     companion_chart_path,
@@ -78,6 +79,22 @@ def get_chart_payload(chart_path: str | Path | None = None) -> dict[str, Any]:
     }
 
 
+def get_live_status_payload() -> dict[str, Any]:
+    """Return live runner status envelope without mutating runtime state."""
+    runner = get_live_runner()
+    if runner is None:
+        return {
+            "available": False,
+            "message": "PulseX live runner is not configured",
+            "data": None,
+        }
+    return {
+        "available": True,
+        "message": "ok",
+        "data": runner.get_health(),
+    }
+
+
 def normalize_snapshot_profile(raw: str | None) -> str:
     """Return 'full' or 'phase1'; raises ValueError if unsupported."""
     key = (raw or "full").strip().lower()
@@ -107,5 +124,10 @@ try:
     def get_chart() -> dict[str, Any]:
         """GET /api/pulsex/chart — read-only rolling chart payload (written during replay/snapshot steps)."""
         return get_chart_payload()
+
+    @router.get("/live-status")
+    def get_live_status() -> dict[str, Any]:
+        """GET /api/pulsex/live-status — read-only live runner health."""
+        return get_live_status_payload()
 except Exception:  # pragma: no cover - optional API framework wiring
     router = None

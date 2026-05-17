@@ -59,6 +59,7 @@ def compose_snapshot(
     setup_result: SetupResult,
     decision_result: DecisionResult,
     profile: SnapshotProfile = "full",
+    tuning_diagnostics: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
     Build the snapshot dict for a given profile.
@@ -67,6 +68,8 @@ def compose_snapshot(
     those engines before composing; this function only selects serialized shape.
     """
     base = _regime_core(schema_version=schema_version, regime_result=regime_result, close=close)
+    if tuning_diagnostics is not None:
+        base["tuning_diagnostics"] = dict(tuning_diagnostics)
     if profile == "phase1":
         return base
     if profile == "full":

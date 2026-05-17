@@ -13,6 +13,10 @@ from backend.app.pulsex.schema import SNAPSHOT_SCHEMA_VERSION
 from backend.app.pulsex.setup.setup_model import SetupResult
 from backend.app.pulsex.setup.setup_types import SetupType
 from backend.app.pulsex.snapshots.composer import compose_snapshot
+from backend.app.pulsex.intelligence.structure.tuning_instrument_defaults import (
+    build_tuning_diagnostics,
+    resolve_instrument_tuning,
+)
 
 
 def _sample_regime() -> RegimeResult:
@@ -107,6 +111,30 @@ def test_compose_phase1_omits_setup_and_decision() -> None:
     assert payload["schema_version"] == SNAPSHOT_SCHEMA_VERSION
     assert payload["instrument"] == "NIFTY"
     assert payload["diagnostics"] == {"candle_count": 3}
+
+
+def test_compose_snapshot_includes_tuning_diagnostics_when_provided() -> None:
+    regime = _sample_regime()
+    tuning = resolve_instrument_tuning(regime.instrument)
+    payload = compose_snapshot(
+        schema_version=SNAPSHOT_SCHEMA_VERSION,
+        regime_result=regime,
+        close=100.0,
+        setup_result=_sample_setup(regime),
+        decision_result=_sample_decision(regime),
+        profile="phase1",
+        tuning_diagnostics=build_tuning_diagnostics(
+            regime.instrument,
+            swing_filter=tuning["swing_filter"],
+            bos_config=tuning["bos_config"],
+            liquidity_config=tuning["liquidity_config"],
+            marker_confidence_threshold=tuning["marker_confidence_threshold"],
+            marker_dedupe_seconds=tuning["marker_dedupe_seconds"],
+        ),
+    )
+    assert payload["tuning_diagnostics"]["instrument"] == "NIFTY"
+    assert payload["tuning_diagnostics"]["swing_spacing_bars"] == 4
+    assert payload["tuning_diagnostics"]["marker_confidence_threshold"] == 44
 
 
 def test_compose_full_identical_regime_slice_to_phase1() -> None:
